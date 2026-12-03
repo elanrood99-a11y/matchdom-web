@@ -35,15 +35,14 @@
     </div>
     <script>
       var canvas = document.getElementById("game");
-      var buildUrl = "Build";
-      // Written by tools/web/publish.sh for each build ("?v=..."): GitHub Pages lets browsers keep the files for
-      // 10 minutes, and an old framework with a new wasm does not start. A new key makes them fetch all files again.
-      var cacheKey = "?v=ce525e7-1796295360";
+      // tools/web/publish.sh puts each build in its own folder (v/<commit>-<time>) and writes it here: GitHub Pages lets
+      // browsers keep files for 10 minutes, and the framework of one build with the wasm of another does not start.
+      var buildUrl = "v/43bb28e-1796295716";
       var config = {
         arguments: [],
-        dataUrl: buildUrl + "/WebGL.data.unityweb" + cacheKey,
-        frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb" + cacheKey,
-        codeUrl: buildUrl + "/WebGL.wasm.unityweb" + cacheKey,
+        dataUrl: buildUrl + "/WebGL.data.unityweb",
+        frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb",
+        codeUrl: buildUrl + "/WebGL.wasm.unityweb",
         streamingAssetsUrl: "StreamingAssets",
         companyName: "Elan Rood",
         productName: "Matchdom",
@@ -64,7 +63,7 @@
       document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
 
       var script = document.createElement("script");
-      script.src = buildUrl + "/WebGL.loader.js" + cacheKey;
+      script.src = buildUrl + "/WebGL.loader.js";
       script.onload = function () {
         createUnityInstance(canvas, config, function (progress) {
           document.getElementById("fill").style.width = 100 * progress + "%";
