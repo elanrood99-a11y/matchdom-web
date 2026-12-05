@@ -44,13 +44,13 @@
       var canvas = document.getElementById("game");
       // tools/web/publish.sh puts each build in its own folder (v/<commit>-<time>) and writes it here: GitHub Pages lets
       // browsers keep files for 10 minutes, and the framework of one build with the wasm of another does not start.
-      var buildUrl = "v/073e533-1796494154";
+      var buildUrl = "v/596fc03-1796494587";
       var config = {
         arguments: [],
         dataUrl: buildUrl + "/WebGL.data.unityweb",
         frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb",
         codeUrl: buildUrl + "/WebGL.wasm.unityweb",
-        streamingAssetsUrl: "v/073e533-1796494154/StreamingAssets",
+        streamingAssetsUrl: "v/596fc03-1796494587/StreamingAssets",
         companyName: "Elan Rood",
         productName: "Matchdom",
         productVersion: "1.0",
@@ -85,14 +85,25 @@
         document.getElementById("fill").style.width = Math.min(100, 100 * p) + "%";
       }
 
+      // v0.51: the downloaded banks stay in memory (matchdomBankData) and the game hands them to FMOD from there:
+      // the browser does not keep a 25 MB file in its cache, so FMOD downloading them again cost Ambience twice.
+      window.matchdomBankData = {};
       function prefetch(name) {
         return fetch(config.streamingAssetsUrl + "/" + name).then(function (response) {
           if (!response.ok || !response.body) return;
           bankTotal[name] = Number(response.headers.get("Content-Length")) || 0;
-          var reader = response.body.getReader();
+          var reader = response.body.getReader(), chunks = [];
           function pump() {
             return reader.read().then(function (r) {
-              if (r.done) { bankTotal[name] = bankTotal[name] || bankLoaded[name] || 0; bankLoaded[name] = bankTotal[name]; drawBar(); return; }
+              if (r.done) {
+                var size = bankLoaded[name] || 0, data = new Uint8Array(size), at = 0;
+                chunks.forEach(function (c) { data.set(c, at); at += c.length; });
+                window.matchdomBankData[name] = data;
+                bankTotal[name] = size;
+                drawBar();
+                return;
+              }
+              chunks.push(r.value);
               bankLoaded[name] = (bankLoaded[name] || 0) + r.value.length;
               drawBar();
               return pump();
@@ -101,7 +112,7 @@
           return pump();
         }).catch(function () { /* the game loads it by itself */ });
       }
-      // FMOD loads the banks only once this download is over (MatchdomBanksFetched), so they are not fetched twice.
+      // FMOD gets the banks only once this download is over (MatchdomBanksFetched), so they are not fetched twice.
       window.matchdomBanksFetched = false;
       Promise.all(banks.map(prefetch)).then(function () { window.matchdomBanksFetched = true; });
 
