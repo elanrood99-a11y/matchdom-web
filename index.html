@@ -24,6 +24,11 @@
       #bar { width: 200px; height: 10px; border-radius: 5px; background: rgba(255,255,255,0.15); overflow: hidden; }
       #fill { width: 0; height: 100%; background: #8ed62a; transition: width 0.2s; }
       #error { display: none; padding: 0 24px; text-align: center; color: #ffb4a8; }
+      /* v0.50: browsers play no sound before a tap, so the loading screen ends with one. */
+      #start { display: none; padding: 14px 34px; border: 3px solid #f3d36b; border-radius: 14px; background: #4f9a2a;
+               color: #fff; font: 700 20px -apple-system, system-ui, sans-serif; letter-spacing: 0.5px; cursor: pointer;
+               box-shadow: 0 4px 0 #2f6118; animation: pulse 1.4s ease-in-out infinite; }
+      @keyframes pulse { 50% { transform: scale(1.06); } }
     </style>
   </head>
   <body>
@@ -32,19 +37,20 @@
       <img src="icon-192.png" alt="">
       <div>Matchdom</div>
       <div id="bar"><div id="fill"></div></div>
+      <button id="start" type="button">Tap to start</button>
       <div id="error"></div>
     </div>
     <script>
       var canvas = document.getElementById("game");
       // tools/web/publish.sh puts each build in its own folder (v/<commit>-<time>) and writes it here: GitHub Pages lets
       // browsers keep files for 10 minutes, and the framework of one build with the wasm of another does not start.
-      var buildUrl = "v/2539217-1796493144";
+      var buildUrl = "v/073e533-1796494154";
       var config = {
         arguments: [],
         dataUrl: buildUrl + "/WebGL.data.unityweb",
         frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb",
         codeUrl: buildUrl + "/WebGL.wasm.unityweb",
-        streamingAssetsUrl: "v/2539217-1796493144/StreamingAssets",
+        streamingAssetsUrl: "v/073e533-1796494154/StreamingAssets",
         companyName: "Elan Rood",
         productName: "Matchdom",
         productVersion: "1.0",
@@ -95,19 +101,31 @@
           return pump();
         }).catch(function () { /* the game loads it by itself */ });
       }
-      banks.forEach(prefetch);
+      // FMOD loads the banks only once this download is over (MatchdomBanksFetched), so they are not fetched twice.
+      window.matchdomBanksFetched = false;
+      Promise.all(banks.map(prefetch)).then(function () { window.matchdomBanksFetched = true; });
 
       // v0.49: the game says when it is ready (banks loaded); the bar fills to the end, then the loading screen goes,
       // and only then the game shows the welcome and plays its sounds (it waits for matchdomPageShown).
+      // v0.50: then "Tap to start". The tap lets the browser play sound (FMOD resumes its audio on that click), the
+      // loading screen goes, and the game shows the welcome with its opening sound.
       window.matchdomPageShown = false;
+      var startShown = false;
       function hideLoading() {
-        if (window.matchdomPageShown) return;
+        if (startShown) return;
+        startShown = true;
         document.getElementById("fill").style.width = "100%";
         setTimeout(function () {
-          document.getElementById("loading").style.display = "none";
-          window.matchdomPageShown = true;
+          document.getElementById("bar").style.display = "none";
+          document.getElementById("start").style.display = "block";
         }, 350);
       }
+      document.getElementById("start").addEventListener("click", function () {
+        document.getElementById("loading").style.display = "none";
+        canvas.focus();
+        // A moment for the audio to wake up before the opening sound.
+        setTimeout(function () { window.matchdomPageShown = true; }, 150);
+      });
       window.matchdomPageReady = function () {
         pageReady = true;
         hideLoading();
