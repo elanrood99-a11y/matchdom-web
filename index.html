@@ -37,13 +37,13 @@
       var canvas = document.getElementById("game");
       // tools/web/publish.sh puts each build in its own folder (v/<commit>-<time>) and writes it here: GitHub Pages lets
       // browsers keep files for 10 minutes, and the framework of one build with the wasm of another does not start.
-      var buildUrl = "v/f569b3b-1796489716";
+      var buildUrl = "v/cecb277-1796492252";
       var config = {
         arguments: [],
         dataUrl: buildUrl + "/WebGL.data.unityweb",
         frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb",
         codeUrl: buildUrl + "/WebGL.wasm.unityweb",
-        streamingAssetsUrl: "v/f569b3b-1796489716/StreamingAssets",
+        streamingAssetsUrl: "v/cecb277-1796492252/StreamingAssets",
         companyName: "Elan Rood",
         productName: "Matchdom",
         productVersion: "1.0",
@@ -62,13 +62,57 @@
       document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
       document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
 
+      // v0.48: the FMOD sound banks (~30 MB) are downloaded together with the game, behind the same bar. When the game
+      // asks for them they come from the browser cache, so the welcome shows as soon as the bar is gone. The bar stays
+      // until the game says the welcome is on screen (MatchdomPageReady, Assets/Plugins/WebGL/MatchdomPage.jslib).
+      // Keep this list in step with the banks in FMOD Studio (a missing name only costs a slower start).
+      var banks = ["Master.strings.bank", "Master.bank", "SFX.bank", "Music.bank", "Ambience.bank"];
+      var gameProgress = 0, bankLoaded = {}, bankTotal = {}, gameStarted = false, pageReady = false;
+
+      function drawBar() {
+        var got = 0, all = 0;
+        banks.forEach(function (b) { got += bankLoaded[b] || 0; all += bankTotal[b] || 0; });
+        var bankProgress = all > 0 ? got / all : 0;
+        var p = 0.4 * gameProgress + 0.6 * bankProgress;
+        document.getElementById("fill").style.width = Math.min(100, 100 * p) + "%";
+      }
+
+      function prefetch(name) {
+        return fetch(config.streamingAssetsUrl + "/" + name).then(function (response) {
+          if (!response.ok || !response.body) return;
+          bankTotal[name] = Number(response.headers.get("Content-Length")) || 0;
+          var reader = response.body.getReader();
+          function pump() {
+            return reader.read().then(function (r) {
+              if (r.done) { bankTotal[name] = bankTotal[name] || bankLoaded[name] || 0; bankLoaded[name] = bankTotal[name]; drawBar(); return; }
+              bankLoaded[name] = (bankLoaded[name] || 0) + r.value.length;
+              drawBar();
+              return pump();
+            });
+          }
+          return pump();
+        }).catch(function () { /* the game loads it by itself */ });
+      }
+      banks.forEach(prefetch);
+
+      function hideLoading() {
+        document.getElementById("loading").style.display = "none";
+      }
+      window.matchdomPageReady = function () {
+        pageReady = true;
+        hideLoading();
+      };
+
       var script = document.createElement("script");
       script.src = buildUrl + "/WebGL.loader.js";
       script.onload = function () {
         createUnityInstance(canvas, config, function (progress) {
-          document.getElementById("fill").style.width = 100 * progress + "%";
+          gameProgress = progress;
+          drawBar();
         }).then(function () {
-          document.getElementById("loading").style.display = "none";
+          gameStarted = true;
+          // Safety net: if the game never says it is ready, the loading screen goes after 20 s anyway.
+          setTimeout(function () { if (!pageReady) hideLoading(); }, 20000);
         }).catch(function (message) {
           showError(message);
         });
