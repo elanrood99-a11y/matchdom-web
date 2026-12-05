@@ -17,8 +17,9 @@
       html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0d1729; }
       body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
       #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
-      #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-                 gap: 18px; color: #fff; font: 600 18px -apple-system, system-ui, sans-serif; }
+      /* v0.49: opaque and above the game, which starts drawing behind it before the loading is over. */
+      #loading { position: fixed; inset: 0; z-index: 10; background: #0d1729; display: flex; flex-direction: column;
+                 align-items: center; justify-content: center; gap: 18px; color: #fff; font: 600 18px -apple-system, system-ui, sans-serif; }
       #loading img { width: 96px; height: 96px; border-radius: 22px; image-rendering: pixelated; }
       #bar { width: 200px; height: 10px; border-radius: 5px; background: rgba(255,255,255,0.15); overflow: hidden; }
       #fill { width: 0; height: 100%; background: #8ed62a; transition: width 0.2s; }
@@ -37,13 +38,13 @@
       var canvas = document.getElementById("game");
       // tools/web/publish.sh puts each build in its own folder (v/<commit>-<time>) and writes it here: GitHub Pages lets
       // browsers keep files for 10 minutes, and the framework of one build with the wasm of another does not start.
-      var buildUrl = "v/cecb277-1796492252";
+      var buildUrl = "v/2539217-1796493144";
       var config = {
         arguments: [],
         dataUrl: buildUrl + "/WebGL.data.unityweb",
         frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb",
         codeUrl: buildUrl + "/WebGL.wasm.unityweb",
-        streamingAssetsUrl: "v/cecb277-1796492252/StreamingAssets",
+        streamingAssetsUrl: "v/2539217-1796493144/StreamingAssets",
         companyName: "Elan Rood",
         productName: "Matchdom",
         productVersion: "1.0",
@@ -74,6 +75,7 @@
         banks.forEach(function (b) { got += bankLoaded[b] || 0; all += bankTotal[b] || 0; });
         var bankProgress = all > 0 ? got / all : 0;
         var p = 0.4 * gameProgress + 0.6 * bankProgress;
+        if (!pageReady) p = Math.min(p, 0.97);   // the last bit fills when the game is ready
         document.getElementById("fill").style.width = Math.min(100, 100 * p) + "%";
       }
 
@@ -95,8 +97,16 @@
       }
       banks.forEach(prefetch);
 
+      // v0.49: the game says when it is ready (banks loaded); the bar fills to the end, then the loading screen goes,
+      // and only then the game shows the welcome and plays its sounds (it waits for matchdomPageShown).
+      window.matchdomPageShown = false;
       function hideLoading() {
-        document.getElementById("loading").style.display = "none";
+        if (window.matchdomPageShown) return;
+        document.getElementById("fill").style.width = "100%";
+        setTimeout(function () {
+          document.getElementById("loading").style.display = "none";
+          window.matchdomPageShown = true;
+        }, 350);
       }
       window.matchdomPageReady = function () {
         pageReady = true;
